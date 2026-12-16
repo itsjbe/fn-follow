@@ -20,7 +20,8 @@ swift build -c release --package-path "$here"
 # the app quit normally, which puts the keyboards back to the default mode.
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
 killall FnFollow 2>/dev/null || true
-while pgrep -x FnFollow >/dev/null; do sleep 0.2; done
+for _ in {1..50}; do pgrep -x FnFollow >/dev/null || break; sleep 0.2; done
+killall -KILL FnFollow 2>/dev/null || true
 
 mkdir -p "$app/Contents/MacOS"
 cp "$here/Support/Info.plist" "$app/Contents/Info.plist"

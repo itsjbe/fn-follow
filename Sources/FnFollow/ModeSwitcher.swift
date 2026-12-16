@@ -21,12 +21,17 @@ final class ModeSwitcher {
     }
 
     func start() {
-        frontmostApp = NSWorkspace.shared.frontmostApplication.flatMap { AppIdentity($0) }
-        NSWorkspace.shared.notificationCenter.addObserver(
+        frontmostApp = NSWorkspace.shared.frontmostApplication.flatMap { Self.identity(of: $0) }
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] notification in
             let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated { self?.activated(app) }
+        }
+        // macOS may reset the fn mode, and a keyboard its fn lock, over sleep.
+        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh(resend: true) }
         }
         rules.onChange = { [weak self] in self?.refresh() }
         refresh()
@@ -38,19 +43,25 @@ final class ModeSwitcher {
     }
 
     private func activated(_ app: NSRunningApplication?) {
-        // FnFollow's own windows must not change the mode or the current app.
-        guard let identity = app.flatMap({ AppIdentity($0) }) else { return }
+        guard let identity = app.flatMap({ Self.identity(of: $0) }) else { return }
         frontmostApp = identity
         refresh()
     }
 
-    private func refresh() {
-        apply(rules.mode(for: frontmostApp))
+    /// The app as a frontmost-app candidate. Nil for FnFollow itself (its windows must not change the
+    /// mode or the current app) and for accessory or background apps such as launcher pop-ups.
+    private static func identity(of app: NSRunningApplication) -> AppIdentity? {
+        guard app.activationPolicy == .regular else { return nil }
+        return AppIdentity(app)
     }
 
-    private func apply(_ mode: FnMode) {
+    private func refresh(resend: Bool = false) {
+        apply(rules.mode(for: frontmostApp), resend: resend)
+    }
+
+    private func apply(_ mode: FnMode, resend: Bool = false) {
         self.mode = mode
         appleKeyboards.apply(mode)
-        logitechKeyboards.apply(mode)
+        logitechKeyboards.apply(mode, resend: resend)
     }
 }

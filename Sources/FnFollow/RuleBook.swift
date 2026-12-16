@@ -37,6 +37,7 @@ final class RuleBook {
     private static let defaultModeKey = "defaultMode"
     private static let disabledKey = "disabled"
     private static let rulesKey = "rules"
+    private static let corruptRulesKey = "rules.corrupt"
     private static let log = Logger(subsystem: "local.fn-follow", category: "rules")
 
     init() {
@@ -46,7 +47,9 @@ final class RuleBook {
             do {
                 rules = try JSONDecoder().decode([Rule].self, from: data)
             } catch {
-                Self.log.error("cannot read saved rules: \(error.localizedDescription, privacy: .public)")
+                // Keep the unreadable data, so the next edit does not silently overwrite it.
+                defaults.set(data, forKey: Self.corruptRulesKey)
+                Self.log.error("cannot read saved rules, kept under \(Self.corruptRulesKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 rules = []
             }
         } else {

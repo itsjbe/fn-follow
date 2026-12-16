@@ -59,10 +59,11 @@ final class LogitechKeyboard {
         reportBuffer.deallocate()
     }
 
-    /// Sets the keyboard's fn lock to `mode`, once the feature is found. Repeats are free.
-    func apply(_ mode: FnMode) {
+    /// Sets the keyboard's fn lock to `mode`, once the feature is found. Repeats are free, unless
+    /// `resend` is true (after wake, when the keyboard may have forgotten what was sent).
+    func apply(_ mode: FnMode, resend: Bool = false) {
         wanted = mode
-        guard case .found(let index) = lookup, sent != mode else { return }
+        guard case .found(let index) = lookup, resend || sent != mode else { return }
         sent = mode
         if !send(featureIndex: index, function: 1, parameters: [Self.currentHost, mode == .mediaKeys ? 1 : 0]) {
             sent = nil

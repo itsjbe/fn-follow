@@ -12,6 +12,10 @@ final class LogitechKeyboards {
     private var keyboards: [ObjectIdentifier: LogitechKeyboard] = [:]
     private var wanted: FnMode?
     private var retryTimer: Timer?
+
+    /// Called when the system says Input Monitoring is granted yet this process is still refused:
+    /// macOS only honours a grant in a freshly started process.
+    var onPermissionNotHonoured: (() -> Void)?
     private var lastFailure: IOReturn?
 
     private static let logitechVendorID = 0x046D
@@ -31,10 +35,11 @@ final class LogitechKeyboards {
         connect()
     }
 
-    /// Sets every connected keyboard to `mode`, and any that connects later.
-    func apply(_ mode: FnMode) {
+    /// Sets every connected keyboard to `mode`, and any that connects later. `resend` sends it
+    /// again even to a keyboard that already got it.
+    func apply(_ mode: FnMode, resend: Bool = false) {
         wanted = mode
-        for keyboard in keyboards.values { keyboard.apply(mode) }
+        for keyboard in keyboards.values { keyboard.apply(mode, resend: resend) }
     }
 
     private func connect() {
@@ -58,21 +63,28 @@ final class LogitechKeyboards {
             let keyboards = Unmanaged<LogitechKeyboards>.fromOpaque(context).takeUnretainedValue()
             MainActor.assumeIsolated { keyboards.detach(device) }
         }, context)
-        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        // The common modes keep devices attaching while the status menu is open.
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
 
         let result = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         guard result == kIOReturnSuccess else {
             // Drop the failed manager before the run loop can deliver anything from it.
             IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
             IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
-            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
             // 0xe00002e2: no Input Monitoring permission. 0xe00002c5: another app (Karabiner) has seized it.
             if result != lastFailure {
                 lastFailure = result
                 Self.log.error("cannot open keyboards: 0x\(String(UInt32(bitPattern: result), radix: 16), privacy: .public); retrying every \(Int(Self.retryInterval)) s")
             }
-            retryTimer = Timer.scheduledTimer(withTimeInterval: Self.retryInterval, repeats: false) { [weak self] _ in
+            // The common modes keep the retry running while the status menu is open.
+            let timer = Timer(timeInterval: Self.retryInterval, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated { self?.connect() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            retryTimer = timer
+            if result == kIOReturnNotPermitted, !needsPermission {
+                onPermissionNotHonoured?()
             }
             return
         }

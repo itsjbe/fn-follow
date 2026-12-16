@@ -45,6 +45,8 @@ struct LoginItem {
             "RunAtLoad": true,
             "KeepAlive": ["SuccessfulExit": false],
             "ProcessType": "Interactive",
+            // The relaunch helper must outlive this process when launchd started it.
+            "AbandonProcessGroup": true,
             "LimitLoadToSessionType": "Aqua",
         ]
         do {
