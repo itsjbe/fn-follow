@@ -1,26 +1,51 @@
 # FnFollow
 
-Makes a Logitech keyboard follow [Fluor](https://github.com/Pyroh/Fluor): media keys in some apps,
-F1–F12 in others (RustRover, GoLand, …).
+A small menu-bar app that decides, per app, whether the top row of your keyboards sends media keys
+or F1–F12 (RustRover, GoLand, …), and switches **both the MacBook's keyboard and Logitech
+keyboards** the moment the frontmost app changes. It replaces [Fluor](https://github.com/Pyroh/Fluor):
+you can quit Fluor, and FnFollow imports its rules once on its first launch.
 
-Fluor switches macOS's own fn mode per app, but a Logitech keyboard ignores that: it decides in its
-firmware what the top row sends. FnFollow watches the mode Fluor sets (`HIDFKeyMode` in IOHIDSystem's
-`HIDParameters`) and sets the keyboard's fn lock to match over HID++ 2.0 (feature `0x40A3`, the
-same switch as fn+Esc). So every key, including ones only the keyboard handles (volume up on the MX
-Keys Mini's Ins key, Easy-Switch, backlight), behaves as printed in media apps and as plain F-keys
-in F-key apps. Fluor stays the UI; nothing is remapped.
+Fluor only flips macOS's fn mode, which a Logitech keyboard ignores: it decides in its firmware
+what the top row sends. FnFollow sets macOS's fn mode (the same way Fluor does) and also sets the
+Logitech keyboard's fn lock over HID++ 2.0 (feature `0x40A3`, the same switch as fn+Esc). So every
+key, including ones only the keyboard handles (volume up on the MX Keys Mini's Ins key,
+Easy-Switch, backlight), behaves as printed in media apps and as plain F-keys in F-key apps.
+Nothing is remapped.
+
+## The menu
+
+The status-bar icon shows the mode in effect now: a sun for media keys, "fn" for F-keys.
+
+- **Default mode**: the mode for apps without a rule (media keys at first).
+- **The frontmost app**: its icon and name, with a control to use the default mode, media keys, or
+  F-keys for it. A change applies at once; "use default" removes the app's rule.
+- **Manage rules…**: a window with every rule, to change its mode or remove it.
+- **Running applications…**: a window with the running apps, each with the same control, so a rule
+  can be set without switching to the app first. Only running apps are listed.
+- **Start FnFollow at login**: on by default after the first launch. It writes a launchd agent,
+  `~/Library/LaunchAgents/local.fn-follow.plist`, that restarts the app if it crashes; Quit stays quit.
+- **Disabled**: stops per-app switching and puts both keyboards on the default mode.
+- **About FnFollow**, **Quit FnFollow**. Quitting puts the keyboards back on the default mode.
+- **Allow Input Monitoring…** appears at the top while that permission is missing (see below).
+
+An app's rule is stored under its bundle identifier, or its executable path if it has none (Wine's
+`wine64-preloader`). Settings are kept in FnFollow's own preferences (`defaults read local.fn-follow`).
+Only one copy runs at a time.
 
 ## What it needs
 
 - **macOS 15 or later**, and a Swift 6.2+ toolchain (Xcode or the Command Line Tools) to build it.
 - **A Logitech keyboard connected directly over Bluetooth** that has HID++ feature `0x40A3`
-  ("Fn inversion"). Tested only with an MX Keys Mini on macOS 27; other recent Logitech keyboards
-  with an fn+Esc fn lock (MX Keys, MX Keys S, …) probably work. Keyboards without the feature are
-  ignored and logged as "no fn lock feature". Keyboards on a Unifying or Bolt receiver are **not**
-  supported yet: they need the receiver's device index instead of `0xFF`.
-- **Fluor is optional.** FnFollow follows whatever sets macOS's fn mode. Without Fluor, the keyboard
-  just follows the global "Use F1, F2, etc. keys as standard function keys" setting. Fluor is what
-  makes it per app.
+  ("Fn inversion"), for the Logitech part. Tested only with an MX Keys Mini on macOS 27; other
+  recent Logitech keyboards with an fn+Esc fn lock (MX Keys, MX Keys S, …) probably work.
+  Keyboards without the feature are ignored and logged as "no fn lock feature". Keyboards on a
+  Unifying or Bolt receiver are **not** supported yet: they need the receiver's device index
+  instead of `0xFF`. The MacBook's own keyboard needs nothing.
+- **Input Monitoring** for FnFollow, to talk to the Logitech keyboard. Until it is granted the
+  menu shows "Allow Input Monitoring…", the MacBook's keyboard already works, and FnFollow retries
+  every 3 seconds, so the Logitech keyboard starts following as soon as you allow it.
+- **Fluor is not needed.** Quit it (and remove it from its login items): two apps flipping the
+  same setting would fight.
 - **Karabiner-Elements is not needed.** If it is installed, it must not grab the keyboard (see
   below).
 - **Logi Options+** can keep running.
@@ -31,18 +56,19 @@ in F-key apps. Fluor stays the UI; nothing is remapped.
 ./install.sh
 ```
 
-Builds, installs `~/Applications/FnFollow.app`, and runs it as the login agent `local.fn-follow`.
-Then allow **FnFollow** in System Settings › Privacy & Security › Input Monitoring. Until it is
-allowed the agent exits and launchd retries every ~10 s, so it starts working on its own.
+Builds, installs `~/Applications/FnFollow.app`, and starts it. The first launch imports Fluor's
+rules and turns on "Start FnFollow at login". Then allow **FnFollow** in System Settings › Privacy &
+Security › Input Monitoring.
 
 The app is signed ad hoc, so macOS sees each rebuild as a new app: after `./install.sh`, switch
-FnFollow off and on again in Input Monitoring.
+FnFollow off and on again in Input Monitoring. Set `FNFOLLOW_SIGN_IDENTITY` to a code-signing
+identity to sign with that instead.
 
 ## Karabiner-Elements
 
-Karabiner grabs keyboards exclusively, and then FnFollow cannot open it (`0xe00002c5`, exclusive
-access, in the log). In Karabiner-Elements › Devices, turn off "Modify events" for the Logitech
-keyboard (`"ignore": true` for its device in `karabiner.json`).
+Karabiner grabs keyboards exclusively, and then FnFollow cannot open the Logitech keyboard
+(`0xe00002c5`, exclusive access, in the log). In Karabiner-Elements › Devices, turn off "Modify
+events" for the Logitech keyboard (`"ignore": true` for its device in `karabiner.json`).
 
 ## Logs
 
@@ -54,8 +80,10 @@ keyboard (`"ignore": true` for its device in `karabiner.json`).
 
 ## Uninstall
 
+Quit FnFollow from its menu, then:
+
 ```sh
-launchctl bootout gui/$(id -u)/local.fn-follow
 rm ~/Library/LaunchAgents/local.fn-follow.plist
 rm -r ~/Applications/FnFollow.app
+defaults delete local.fn-follow
 ```

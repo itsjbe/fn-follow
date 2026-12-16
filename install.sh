@@ -1,43 +1,31 @@
 #!/bin/zsh
-# Builds FnFollow, installs it to ~/Applications and (re)starts it as a login agent.
+# Builds FnFollow, installs it to ~/Applications, and starts it.
 #
-# The app is signed ad hoc, so macOS treats every rebuild as a new app: after reinstalling,
-# switch FnFollow off and on again in System Settings > Privacy & Security > Input Monitoring.
+# The app writes its own login agent (~/Library/LaunchAgents/local.fn-follow.plist) the first
+# time it runs, so this script never bootstraps it. It does stop a copy that is already running
+# (started by launchd at login, or by hand), so the new build replaces it instead of running beside it.
+#
+# The app is signed ad hoc unless FNFOLLOW_SIGN_IDENTITY names a signing identity. An ad-hoc
+# signature makes macOS treat every rebuild as a new app: after reinstalling, switch FnFollow
+# off and on again in System Settings > Privacy & Security > Input Monitoring.
 set -euo pipefail
 
 here=${0:A:h}
 app=~/Applications/FnFollow.app
 label=local.fn-follow
-agent=~/Library/LaunchAgents/$label.plist
 
 swift build -c release --package-path "$here"
+
+# Stop any running copy first: one launchd started (boot out), then one started by hand. SIGTERM makes
+# the app quit normally, which puts the keyboards back to the default mode.
+launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+killall FnFollow 2>/dev/null || true
+while pgrep -x FnFollow >/dev/null; do sleep 0.2; done
 
 mkdir -p "$app/Contents/MacOS"
 cp "$here/Support/Info.plist" "$app/Contents/Info.plist"
 cp "$(swift build -c release --package-path "$here" --show-bin-path)/FnFollow" "$app/Contents/MacOS/FnFollow"
-codesign --sign - --force --identifier "$label" "$app"
+codesign --sign "${FNFOLLOW_SIGN_IDENTITY:--}" --force --identifier "$label" "$app"
 
-cat > "$agent" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>Label</key>
-	<string>$label</string>
-	<key>ProgramArguments</key>
-	<array>
-		<string>$app/Contents/MacOS/FnFollow</string>
-	</array>
-	<key>RunAtLoad</key>
-	<true/>
-	<key>KeepAlive</key>
-	<true/>
-	<key>ProcessType</key>
-	<string>Interactive</string>
-</dict>
-</plist>
-EOF
-
-launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$agent"
+open "$app"
 echo "FnFollow installed and running. Logs: log stream --predicate 'subsystem == \"local.fn-follow\"'"
