@@ -60,9 +60,28 @@ Builds, installs `~/Applications/FnFollow.app`, and starts it. The first launch 
 rules and turns on "Start FnFollow at login". Then allow **FnFollow** in System Settings › Privacy &
 Security › Input Monitoring.
 
-The app is signed ad hoc, so macOS sees each rebuild as a new app: after `./install.sh`, switch
-FnFollow off and on again in Input Monitoring. Set `FNFOLLOW_SIGN_IDENTITY` to a code-signing
-identity to sign with that instead.
+### Signing, and keeping the permission across rebuilds
+
+macOS ties the Input Monitoring permission to the app's signature. Signed ad hoc (the fallback),
+every rebuild counts as a new app, and you must switch FnFollow off and on again in Input
+Monitoring after each `./install.sh`. With a fixed signing identity the permission stays.
+
+`install.sh` signs with `FNFOLLOW_SIGN_IDENTITY` if set, else with a keychain identity named
+"FnFollow Local Signing" if there is one, else ad hoc. To create that identity once (a self-signed
+code-signing certificate in your login keychain, valid 10 years; it never leaves your Mac):
+
+```sh
+d=$(mktemp -d); cd "$d"
+printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=FnFollow Local Signing\n[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > cert.cnf
+/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 3650 -config cert.cnf
+pass=$(/usr/bin/openssl rand -hex 16)
+/usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -out id.p12 -name "FnFollow Local Signing" -passout "pass:$pass"
+security import id.p12 -k ~/Library/Keychains/login.keychain-db -P "$pass" -T /usr/bin/codesign
+cd /; rm -rf "$d"
+```
+
+`security find-identity` lists it as "not trusted"; that is expected and does not stop signing.
+Remove it in Keychain Access (login › My Certificates) to undo.
 
 ## Karabiner-Elements
 
