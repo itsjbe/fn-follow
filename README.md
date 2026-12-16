@@ -52,13 +52,30 @@ Only one copy runs at a time.
 
 ## Install
 
+### From a release
+
+1. Download `FnFollow-<version>.dmg` from the
+   [latest release](https://github.com/itsjbe/fn-follow/releases/latest), open it, and drag
+   **FnFollow** onto **Applications**.
+2. Open FnFollow. It is not notarized by Apple, so macOS blocks the first open: go to System
+   Settings › Privacy & Security, scroll down, and click **Open Anyway** next to the FnFollow message.
+3. Allow **FnFollow** in System Settings › Privacy & Security › Input Monitoring (it asks on first
+   launch; the menu shows "Allow Input Monitoring…" until you do). It picks the permission up by itself.
+4. If Fluor is installed, quit it and remove it from your login items.
+
+The first launch imports Fluor's rules and turns on "Start FnFollow at login". The app is universal
+(Apple silicon and Intel).
+
+### From source
+
 ```sh
 ./install.sh
 ```
 
-Builds, installs `~/Applications/FnFollow.app`, and starts it. The first launch imports Fluor's
-rules and turns on "Start FnFollow at login". Then allow **FnFollow** in System Settings › Privacy &
-Security › Input Monitoring.
+Builds the app (`build-app.sh`), installs it to `~/Applications/FnFollow.app`, and starts it,
+replacing a running copy. Then allow it in Input Monitoring as above.
+
+`./make-dmg.sh` builds `dist/FnFollow-<version>.dmg` (version from `Support/Info.plist`).
 
 ### Signing, and keeping the permission across rebuilds
 
@@ -66,7 +83,7 @@ macOS ties the Input Monitoring permission to the app's signature. Signed ad hoc
 every rebuild counts as a new app, and you must switch FnFollow off and on again in Input
 Monitoring after each `./install.sh`. With a fixed signing identity the permission stays.
 
-`install.sh` signs with `FNFOLLOW_SIGN_IDENTITY` if set, else with a keychain identity named
+`build-app.sh` (used by both scripts) signs with `FNFOLLOW_SIGN_IDENTITY` if set, else with a keychain identity named
 "FnFollow Local Signing" if there is one, else ad hoc. To create that identity once (a self-signed
 code-signing certificate in your login keychain, valid 10 years; it never leaves your Mac):
 
@@ -103,6 +120,9 @@ Quit FnFollow from its menu, then:
 
 ```sh
 rm ~/Library/LaunchAgents/local.fn-follow.plist
-rm -r ~/Applications/FnFollow.app
+rm -r /Applications/FnFollow.app     # from a release
+rm -r ~/Applications/FnFollow.app    # from install.sh
 defaults delete local.fn-follow
 ```
+
+Then remove FnFollow from System Settings › Privacy & Security › Input Monitoring.
