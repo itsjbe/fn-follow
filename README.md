@@ -126,3 +126,11 @@ defaults delete local.fn-follow
 ```
 
 Then remove FnFollow from System Settings › Privacy & Security › Input Monitoring.
+
+## License
+
+Copyright (C) 2026 itsjbe
+
+FnFollow is free software under the [GNU General Public License v3.0](LICENSE): you may use,
+change and share it; versions you distribute, changed or not, must stay under the GPL with their
+source available.
