@@ -2,7 +2,7 @@ import AppKit
 
 /// An app as the rules know it: a key that survives relaunches, plus a name and path for display.
 struct AppIdentity: Codable, Hashable, Identifiable, Sendable {
-    /// The bundle identifier, or the executable path for an app without one (Wine's wine64-preloader).
+    /// The bundle identifier, or the executable path for an app without one.
     let key: String
     let name: String
     let path: String

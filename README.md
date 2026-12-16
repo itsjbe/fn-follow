@@ -12,33 +12,13 @@ key, including ones only the keyboard handles (volume up on the MX Keys Mini's I
 Easy-Switch, backlight), behaves as printed in media apps and as plain F-keys in F-key apps.
 Nothing is remapped.
 
-## Why not Fluor, or Fluor with Karabiner-Elements?
+## Why not Fluor or Karabiner-Elements?
 
-FnFollow came out of trying both, with an MX Keys Mini on macOS 27.
-
-**Fluor alone does nothing for a Logitech keyboard.** Fluor flips macOS's "Use F1, F2, etc. keys as
-standard function keys" setting per app. Apple keyboards follow that setting; a Logitech keyboard
-does not, because its firmware decides what the top row sends (its fn lock, toggled with fn+Esc).
-Fluor switches, and the keyboard carries on as before.
-
-**Karabiner-Elements as a translator underneath Fluor did not work either.** The idea: put the
-keyboard in F-key mode and let Karabiner turn F-keys into media keys in media apps. It failed for
-three reasons:
-
-1. **Some keys send nothing in F-key mode.** On the MX Keys Mini, the volume-up key (marked "Ins")
-   sends no event at all unless fn is held, so Karabiner never sees it and cannot remap it.
-   Logi Options+ cannot fix that either: its custom actions only apply in media mode.
-2. **Karabiner and Fluor undo each other.** To pass a real F12 through, Karabiner sends fn+F12, and
-   macOS then flips that back to a media key because Fluor has set F-key mode for that app. In an
-   IDE, Option+F12 opened Sound settings instead of the terminal.
-3. **Karabiner takes exclusive control of the keyboard.** Nothing else can talk to it then,
-   including the one thing that does work: setting the keyboard's own fn lock.
-
-**What works is switching the keyboard itself.** Its fn lock can be set from the Mac over
-Logitech's HID++ protocol, the same switch as fn+Esc. Then the keyboard sends media keys or F-keys
-natively and every key behaves as printed, with nothing to remap. A first version of FnFollow did
-only that and followed Fluor's setting; folding Fluor's per-app menu into FnFollow then made it one
-app that switches at once, with no waiting on Fluor, and switches the MacBook's keyboard too.
+Fluor switches a macOS setting that Logitech keyboards ignore: they decide in their own firmware
+what the top row sends. Remapping keys with Karabiner-Elements on top doesn't fix it either: some
+keys, such as volume up on the MX Keys Mini, send nothing at all in F-key mode, and the remapping
+and Fluor end up undoing each other. FnFollow switches the keyboard itself instead, so every key
+works as printed.
 
 ## The menu
 
@@ -56,8 +36,7 @@ The status-bar icon shows the mode in effect now: a sun for media keys, "fn" for
 - **About FnFollow**, **Quit FnFollow**. Quitting puts the keyboards back on the default mode.
 - **Allow Input Monitoring…** appears at the top while that permission is missing (see below).
 
-An app's rule is stored under its bundle identifier, or its executable path if it has none (Wine's
-`wine64-preloader`). Settings are kept in FnFollow's own preferences (`defaults read local.fn-follow`).
+Settings are kept in FnFollow's own preferences (`defaults read local.fn-follow`).
 Only one copy runs at a time.
 
 ## What it needs
